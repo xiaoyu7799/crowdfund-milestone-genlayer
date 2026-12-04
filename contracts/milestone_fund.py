@@ -65,6 +65,14 @@ _K256 = [
 ]
 
 
+def _transaction_time():
+    """Read the consensus transaction timestamp and normalize it to UTC."""
+    timestamp = datetime.fromisoformat(gl.message_raw["datetime"].replace("Z", "+00:00"))
+    if timestamp.tzinfo is None:
+        raise gl.vm.UserError("EXPECTED: invalid_transaction_time")
+    return timestamp.astimezone(timezone.utc)
+
+
 def _rotr(x: int, n: int) -> int:
     return ((x >> n) | (x << (32 - n))) & 0xFFFFFFFF
 
@@ -973,7 +981,7 @@ class MilestoneFund(gl.Contract):
             reason = "milestone_not_challengeable"
         elif milestone.get("pending_challenge") is not None:
             reason = "challenge_already_pending"
-        elif datetime.now(timezone.utc).date().isoformat() > milestone["review_date"]:
+        elif (filed_at := _transaction_time()).date().isoformat() > milestone["review_date"]:
             reason = "challenge_filing_closed"
         elif not isinstance(counter_text, str) or len(counter_text.strip()) < MIN_EVIDENCE_LEN or len(counter_text) > MAX_EVIDENCE_LEN:
             reason = "counter_evidence_must_be_20_to_2000_chars"
@@ -991,7 +999,7 @@ class MilestoneFund(gl.Contract):
             )
         challenge_id = int(self.next_challenge_id)
         self.next_challenge_id = u256(challenge_id + 1)
-        expires_at = int(datetime.now(timezone.utc).timestamp()) + CHALLENGE_REVIEW_SECONDS
+        expires_at = int(filed_at.timestamp()) + CHALLENGE_REVIEW_SECONDS
         milestone["pending_challenge"] = {
             "id": str(challenge_id), "challenger": sender, "stake_wei": _ws(stake),
             "expires_at": expires_at, "text": counter_text.strip(), "date": counter_date,
@@ -1016,7 +1024,7 @@ class MilestoneFund(gl.Contract):
             self._save_all(campaigns, credits, standing, participants)
             return json.dumps({"accepted": False, "reason": "value_not_accepted"})
         _, milestone, pending = self._load_pending_challenge(campaigns, campaign_id, milestone_index, challenge_id)
-        if int(datetime.now(timezone.utc).timestamp()) < pending["expires_at"]:
+        if int(_transaction_time().timestamp()) < pending["expires_at"]:
             raise gl.vm.UserError("EXPECTED: challenge_not_expired")
         self._credit(credits, pending["challenger"], _wn(pending["stake_wei"]))
         del milestone["pending_challenge"]
@@ -1030,7 +1038,7 @@ class MilestoneFund(gl.Contract):
             self._save_all(campaigns, credits, standing, participants)
             return json.dumps({"accepted": False, "reason": "value_not_accepted"})
         campaign, milestone, pending = self._load_pending_challenge(campaigns, campaign_id, milestone_index, challenge_id)
-        if int(datetime.now(timezone.utc).timestamp()) >= pending["expires_at"]:
+        if int(_transaction_time().timestamp()) >= pending["expires_at"]:
             raise gl.vm.UserError("EXPECTED: challenge_expired")
         sender = pending["challenger"]
         first_verdict = milestone["pending_verdict"]

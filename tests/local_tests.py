@@ -271,12 +271,15 @@ def set_sender(addr, value=0):
 class TransactionClock:
     value = None
 
-    @classmethod
-    def now(cls, tz):
-        return cls.value or datetime.fromisoformat(_Web.current_date).replace(tzinfo=tz)
+
+class TransactionMessage:
+    def __getitem__(self, key):
+        assert key == "datetime"
+        value = TransactionClock.value or datetime.fromisoformat(_Web.current_date).replace(tzinfo=timezone.utc)
+        return value.isoformat()
 
 
-mf.datetime = TransactionClock
+mf.gl.message_raw = TransactionMessage()
 
 
 def run_challenge(contract, campaign_id, index, text, date, url):
@@ -1118,6 +1121,7 @@ for mutation in ("body", "github_sha"):
 
 print("== two-stage retry and balance ==")
 x = ready()
+TransactionClock.value = datetime(2026, 11, 9, 12, tzinfo=timezone.utc)
 set_sender(B, GEN)
 filed = json.loads(x.file_challenge(0, 0, "Relevant independent counter evidence.", "2026-11-09", CHECK_URL))
 challenge_id = int(filed["challenge_id"])
@@ -1132,6 +1136,8 @@ try:
 except RuntimeError:
     check("validator disagreement preserves filed stake and actual balance",
           snapshot_before == x.get_campaign(0) and totals_before == x.get_totals())
+TransactionClock.value += timedelta(minutes=1)
+print(f"  retry: {mf.gl.message_raw['datetime']} (zero value, same challenge ID)")
 _Nondet.flag_queue = [["false"] * 3] * 2
 retried = json.loads(x.review_challenge(0, 0, challenge_id))
 check("same challenge retries without another deposit",
@@ -1144,15 +1150,21 @@ TransactionClock.value = datetime(2026, 11, 9, 12, tzinfo=timezone.utc)
 set_sender(B, GEN)
 filed = json.loads(x.file_challenge(0, 0, "Relevant independent counter evidence.", "2026-11-09", CHECK_URL))
 challenge_id = int(filed["challenge_id"])
+print(f"  filing: {mf.gl.message_raw['datetime']} expiry={filed['expires_at']}")
+check("expiry is exactly 24 hours after transaction time", filed["expires_at"] == int(TransactionClock.value.timestamp()) + 86400)
 check("file records 1 GEN before any adjudication", filed["accepted"] and invariant(x) and json.loads(x.get_totals())["challenge_stakes_locked_wei"] == str(GEN))
 set_sender(C)
+TransactionClock.value += timedelta(hours=24, seconds=-1)
+print(f"  pre-expiry: {mf.gl.message_raw['datetime']}")
 expect_error("early refund rejected", lambda: x.refund_expired_challenge(0, 0, challenge_id))
 expect_error("wrong challenge id rejected", lambda: x.review_challenge(0, 0, challenge_id + 1))
 set_sender(B)
 expect_error("pending challenge blocks confirmation", lambda: x.confirm_milestone(0, 0))
-TransactionClock.value += timedelta(hours=24)
+TransactionClock.value += timedelta(seconds=1)
 expect_error("review at expiry rejected", lambda: x.review_challenge(0, 0, challenge_id))
 set_sender(C)
+TransactionClock.value += timedelta(seconds=1)
+print(f"  post-expiry: {mf.gl.message_raw['datetime']}")
 x.refund_expired_challenge(0, 0, challenge_id)
 check("permissionless refund credits challenger only", int(x.get_credit(B)) == GEN and int(x.get_credit(C)) == 0 and invariant(x))
 expect_error("duplicate refund rejected", lambda: x.refund_expired_challenge(0, 0, challenge_id))

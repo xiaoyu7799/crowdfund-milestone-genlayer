@@ -1,0 +1,20 @@
+== two-stage retry and balance ==
+  ok: validator disagreement preserves filed stake and actual balance
+  retry: 2026-11-09T12:01:00+00:00 (zero value, same challenge ID)
+  ok: same challenge retries without another deposit
+== two-stage expiry and balance ==
+  filing: 2026-11-09T12:00:00+00:00 expiry=1794312000
+  ok: expiry is exactly 24 hours after transaction time
+  ok: file records 1 GEN before any adjudication
+  pre-expiry: 2026-11-10T11:59:59+00:00
+  ok: early refund rejected
+  ok: wrong challenge id rejected
+  ok: pending challenge blocks confirmation
+  ok: review at expiry rejected
+  post-expiry: 2026-11-10T12:00:01+00:00
+  ok: permissionless refund credits challenger only
+  ok: duplicate refund rejected
+  ok: challenger withdraws expired stake
+  ok: ledger detects actual balance discrepancy
+
+232 passed, 0 failed

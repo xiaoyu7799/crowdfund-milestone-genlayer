@@ -44,3 +44,18 @@ The [scenario journals](../evidence/two-stage/demo/) include finalized transacti
 ## Submission note
 
 MilestoneFund now records challenge deposits before evidence review. GenLayer validators assess the original delivery and the rebuttal in a separate, zero-value transaction. A failed review can be retried using the same deposit, or the challenger can recover it after expiry. The upgrade adds on-chain challenge state, a stake ledger reconciled against the chain balance, and a browser workflow for reviewing and refunding pending challenges.
+
+## Transaction clock
+
+The filing cutoff, expiry calculation, early-refund guard and expired-review
+guard all use the GenVM transaction context (`gl.message_raw["datetime"]`),
+normalized to UTC. Filing sets expiry to the transaction timestamp plus
+86,400 seconds. Review is allowed strictly before expiry; refund is allowed
+at or after expiry.
+
+Reproduce the [deterministic test trace](../evidence/two-stage/transaction-time-trace.txt)
+with `python3 tests/local_tests.py`. The fixture supplies transaction metadata and
+models failed validator review. It covers a same-stake retry, a refund denied
+one second before expiry, review denied at expiry, and a refund and withdrawal
+after expiry. Historical testnet receipts refer to the previously deployed
+source. The transaction-clock change has not been deployed.
